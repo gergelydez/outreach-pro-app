@@ -29,6 +29,8 @@ export const GET = route(async (req: Request) => {
     where.push(or.length ? `(${or.join(' OR ')})` : 'false')
   }
   else if (show === 'pool') where.push(poolWhere(country))
+  // firmele importate din listă (cele mai noi primele)
+  else if (show === 'import') where.push(`b.country = '${country}' AND 'import' = ANY(b.tags) AND b.stage IN ('new_lead','reviewed','ready_to_contact')`)
   // firmele fără site dintr-o zonă (județ / oraș), încă necontactate
   else if (show === 'area') {
     const plan = areaPlan(country, str(sp.get('region'), 80) || '', str(sp.get('city'), 80), category || 'all')
@@ -58,7 +60,7 @@ export const GET = route(async (req: Request) => {
       LEFT JOIN LATERAL (SELECT findings, created_at FROM website_audits w WHERE w.business_id = b.id ORDER BY created_at DESC LIMIT 1) a ON true
       LEFT JOIN LATERAL (SELECT output FROM ai_analyses x WHERE x.business_id = b.id AND x.kind = 'quick' ORDER BY created_at DESC LIMIT 1) m ON true
      ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-     ORDER BY ${show === 'search' ? `b.last_contacted_at DESC NULLS LAST, ` : ''}${show === 'waiting' ? `(b.next_follow_up_at IS NOT NULL AND b.next_follow_up_at <= now()) DESC, b.last_contacted_at ASC NULLS LAST, ` : ''}${show === 'followup' ? `(b.stage = 'interested') DESC, b.last_contacted_at DESC NULLS LAST, ` : ''}${show === 'pool' ? `(b.whatsapp_source = 'manual' AND b.whatsapp_status = 'FOUND') DESC NULLS LAST, ` : ''}b.opportunity_score DESC NULLS LAST, b.google_review_count DESC NULLS LAST
+     ORDER BY ${show === 'import' ? 'b.created_at DESC, ' : ''}${show === 'search' ? `b.last_contacted_at DESC NULLS LAST, ` : ''}${show === 'waiting' ? `(b.next_follow_up_at IS NOT NULL AND b.next_follow_up_at <= now()) DESC, b.last_contacted_at ASC NULLS LAST, ` : ''}${show === 'followup' ? `(b.stage = 'interested') DESC, b.last_contacted_at DESC NULLS LAST, ` : ''}${show === 'pool' ? `(b.whatsapp_source = 'manual' AND b.whatsapp_status = 'FOUND') DESC NULLS LAST, ` : ''}b.opportunity_score DESC NULLS LAST, b.google_review_count DESC NULLS LAST
      LIMIT ${show === 'area' ? 500 : 150}`, P)
   const pending = await one<{ n: string }>(`SELECT count(*)::text AS n FROM audit_jobs WHERE status IN ('pending','running') AND run_after <= now()`)
   return json({ rows, pendingAudits: Number(pending?.n || 0) })

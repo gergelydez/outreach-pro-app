@@ -25,12 +25,12 @@ describe('România', () => {
   })
   it('writes the messages in Romanian, with a reminder', () => {
     const m = buildMessages(TEMPLATES.RO, { name: 'Pensiunea Bradul', trades: 'pensiune', website_status: 'NO_WEBSITE', findingCodes: [], country: 'RO' })
-    expect(m.first).toMatch(/^Bună ziua! 👋 Am găsit afacerea dumneavoastră pe Google \(Pensiunea Bradul\)/)
-    expect(m.first).toMatch(/în loc de 3\.500 de lei \(700 €\), doar 700 de lei/)
-    expect(m.first).not.toMatch(/Grig|Sunt /)
-    expect(m.second).toBe('Vă pot oferi și factură pe firmă, dacă doriți. Dacă îmi trimiteți câteva poze și informații, vă arăt gratuit cum ar arăta site-ul dumneavoastră. 🙂')
+    expect(m.first).toMatch(/^Bună ziua! Sunt Grig!\n\nV-am găsit pe Google/)
+    expect(m.first).toMatch(/o primă machetă de website, personalizată pentru afacerea dumneavoastră, fără nicio obligație/)
+    expect(m.first).toMatch(/V-ar interesa să vă pregătesc una\?$/)
+    expect(m.second).toBe('')
     expect(m.price).toMatch(/factură pe firmă/)
-    expect(m.first + m.second).not.toMatch(/\bHi\b|website/i)
+    expect(m.first + m.second).not.toMatch(/\bHi\b|\bHello\b/)
     expect(m.followup.length).toBeGreaterThan(10)
     expect(m.price).toMatch(/lei/)
   })
@@ -97,7 +97,7 @@ describe('Romanian messages: one approved wording, no name', () => {
     const base = { name: 'Casa Roxana', trades: 'pensiune', website_status: 'NO_WEBSITE', findingCodes: [], country: 'RO' as const }
     const firsts = new Set([0, 1, 2].map(n => buildMessages(TEMPLATES.RO, { ...base, variant: n }).first))
     expect(firsts.size).toBe(1)
-    expect(buildMessages(TEMPLATES.RO, base).first).not.toMatch(/Grig|sunt /i)
+    expect(buildMessages(TEMPLATES.RO, base).first).toMatch(/^Bună ziua! Sunt Grig!/)
     const own = { ...TEMPLATES.RO, intro_nosite: 'Textul meu pentru {name}' }
     expect(buildMessages(own, { ...base, variant: 2 }).first).toBe('Textul meu pentru Casa Roxana')
   })
