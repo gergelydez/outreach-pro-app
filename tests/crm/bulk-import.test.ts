@@ -66,3 +66,32 @@ describe('AI reading of any pasted list + verdict', () => {
     expect(verdict({ line: '', status: 'added', rating: 3.9, reviews: 3, photos: 1, website: null }, 'RO')).toEqual({ verdict: 'ok', reason: 'puține poze (demo cu ilustrații)' })
   })
 })
+
+describe('website check after import is right', () => {
+  it('Booking / Facebook links are not an own site; a similar name without the phone is not the same business', async () => {
+    const { urlKind } = await import('@/lib/crm/classify')
+    const { verdict, ownSite } = await import('@/lib/crm/bulk-import')
+    expect(urlKind('https://www.booking.com/hotel/ro/pensiunea-ana.ro.html')).toBe('directory')
+    expect(urlKind('https://travelminit.ro/pensiunea-ana')).toBe('directory')
+    expect(urlKind('https://m.facebook.com/pensiuneaana')).toBe('social')
+    expect(ownSite('https://pensiuneaana.ro')).toBe(true)
+    expect(ownSite('https://www.booking.com/hotel/ro/x.html')).toBe(false)
+    const v = verdict({ line: '', status: 'added', rating: 4.7, reviews: 30, photos: 8, website: 'https://www.booking.com/hotel/ro/x.html' }, 'RO')
+    expect(v.verdict).toBe('top')
+    expect(v.reason).toMatch(/fără site propriu \(doar pe Booking/)
+    expect(verdict({ line: '', status: 'added', rating: 4.7, reviews: 30, photos: 8, website: 'https://pensiuneaana.ro' }, 'RO').verdict).toBe('weak')
+  })
+})
+
+describe('strict matching on Google', () => {
+  beforeEach(async () => { await freshDb() })
+  it('does not take another business with a similar name when the phone does not match', async () => {
+    const { importOne, startImportJob, parseLines } = await import('@/lib/crm/bulk-import')
+    const other = { id: 'pl_x', displayName: { text: 'Pensiunea Ancuța' }, formattedAddress: 'Strada 1, Cavnic 435300, România', internationalPhoneNumber: '+40 744 000 000', websiteUri: 'https://ancuta.ro', businessStatus: 'OPERATIONAL' }
+    const jobId = await startImportJob(1)
+    const line = { ...parseLines('Pensiunea Ana, 0740 696 898')[0], city: 'Cavnic' }
+    const r = await importOne(line, { country: 'RO', jobId, apiKey: 'k', fetchImpl: (async () => new Response(JSON.stringify({ places: [other] }))) as unknown as typeof fetch })
+    expect(r.status).toBe('not_found')
+    expect(r.website ?? null).toBeNull()
+  })
+})

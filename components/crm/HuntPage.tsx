@@ -244,6 +244,10 @@ export default function HuntPage({ country }: { country: Country }) {
           <Button variant="primary" className="h-11" loading={importRunning} disabled={!importText.trim()} onClick={runImport}>🔎 Analizează și adaugă în CRM</Button>
           {importProg && <span className="text-[13px] text-slate-600">{importProg.done}/{importProg.total} firme</span>}
           {!importRunning && importRes.length > 0 && <Button className="h-11" onClick={() => setShow('import')}>📋 Vezi firmele importate</Button>}
+          {!importRunning && <button className="text-[13px] text-rose-700 underline" onClick={async () => {
+            if (!confirm('Șterg toate firmele importate din listă care încă n-au fost contactate? (cele contactate rămân) Apoi le poți importa din nou.')) return
+            try { const r: { deleted: number } = await api(`/api/crm/import?country=${country}`, { method: 'DELETE' }); setImportRes([]); setImportInfo(`Am șters ${r.deleted} firme importate. Poți lipi lista din nou.`); load() } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+          }}>🗑 Șterge importul (firmele necontactate)</button>}
         </div>
         {importInfo && <p className="text-[13px] text-teal-800">{importInfo}</p>}
         {importRes.length > 0 && <p className="text-[13px] text-slate-700"><b>🔥 {importRes.filter(r => r.verdict === 'top').length} prioritare</b> · 👍 {importRes.filter(r => r.verdict === 'ok').length} bune · ⏭ {importRes.filter(r => r.verdict === 'weak').length} de sărit</p>}

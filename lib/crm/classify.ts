@@ -4,8 +4,8 @@ import type { AuditFacts, Finding } from './audit-types'
 import type { WebsiteStatus } from './constants'
 import { normalizeDomain } from './normalize'
 
-const SOCIAL = ['facebook.com', 'fb.com', 'instagram.com', 'tiktok.com', 'linkedin.com', 'twitter.com', 'x.com', 'youtube.com', 'linktr.ee']
-const DIRECTORIES = ['checkatrade.com', 'yell.com', 'mybuilder.com', 'trustatrader.com', 'ratedpeople.com', 'bark.com', 'yelp.co.uk', 'yelp.com',
+const SOCIAL = ['facebook.com', 'fb.com', 'fb.me', 'm.facebook.com', 'instagram.com', 'tiktok.com', 'linkedin.com', 'twitter.com', 'x.com', 'youtube.com', 'linktr.ee', 'wa.me', 'whatsapp.com', 'msha.ke', 'bio.link', 'beacons.ai']
+const DIRECTORIES = ['booking.com', 'airbnb.com', 'airbnb.ro', 'airbnb.co.uk', 'tripadvisor.com', 'tripadvisor.ro', 'travelminit.ro', 'travelminit.hu', 'turistinfo.ro', 'turistinfo.hu', 'e-cazare.ro', 'cazare.ro', 'visit-ro.com', 'infopensiuni.ro', 'pensiuni.info.ro', 'cazaretravel.ro', 'romania-cazare.ro', 'vreaulamunte.ro', 'olx.ro', 'publi24.ro', 'lajumate.ro', 'cylex.ro', 'paginiaurii.ro', 'listafirme.ro', 'szallas.hu', 'szallas.ro', 'nethotelbooking.net', 'hotels.com', 'expedia.com', 'trivago.ro', 'agoda.com', 'kayak.com', 'google.ro', 'goo.gl', 'maps.app.goo.gl', 'checkatrade.com', 'yell.com', 'mybuilder.com', 'trustatrader.com', 'ratedpeople.com', 'bark.com', 'yelp.co.uk', 'yelp.com',
   'thomsonlocal.com', 'freeindex.co.uk', 'cylex-uk.co.uk', 'scoot.co.uk', 'hotfrog.co.uk', 'nextdoor.co.uk', 'nextdoor.com', 'which.co.uk', 'houzz.co.uk', 'google.com', 'g.page']
 const FREE_HOSTS = ['wixsite.com', 'business.site', 'wordpress.com', 'godaddysites.com', 'square.site', 'webflow.io', 'carrd.co', 'weebly.com',
   'jimdosite.com', 'sites.google.com', 'site123.me', 'mystrikingly.com', 'blogspot.com', 'netlify.app', 'vercel.app', 'yolasite.com', 'ueniweb.com', 'webador.co.uk']

@@ -7,6 +7,7 @@ import { enqueueJob } from './jobs'
 import { logUsage } from './activity'
 import Anthropic from '@anthropic-ai/sdk'
 import { aiConfig } from './ai'
+import { urlKind } from './classify'
 import { searchText, searchTextNew, placeDetails, ApiNotEnabled, textSearchCost, detailsCost, newSearchCost, type DiscoveredBusiness } from './providers/google-places'
 
 export interface ImportLine { name: string; phone: string | null; raw: string; city?: string | null }
@@ -78,8 +79,11 @@ function pick(results: DiscoveredBusiness[], line: ImportLine): DiscoveredBusine
     const byPhone = results.find(r => { const d = digits(r.phoneIntl || r.phone); return d.length >= 8 && (d.endsWith(ph.slice(-9)) || ph.endsWith(d.slice(-9))) })
     if (byPhone) return byPhone
   }
-  const best = results.map(r => ({ r, s: nameScore(r.name, line.name) })).sort((a, b) => b.s - a.s)[0]
-  return best && best.s >= 0.5 ? best.r : null
+  // fără potrivire de telefon acceptăm doar un nume aproape identic (și din orașul dat), ca să nu luăm datele altei firme
+  const fold = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const inCity = (r: DiscoveredBusiness) => !line.city || fold(r.address || '').includes(fold(line.city).split(/[\s-]/)[0])
+  const best = results.filter(inCity).map(r => ({ r, s: Math.min(nameScore(r.name, line.name), nameScore(line.name, r.name)) })).sort((a, b) => b.s - a.s)[0]
+  return best && best.s >= 0.8 ? best.r : null
 }
 
 export async function importOne(line: ImportLine, opts: { country: Country; jobId: string; apiKey: string | null; fetchImpl?: typeof fetch }): Promise<ImportResult> {
@@ -124,16 +128,21 @@ export async function startImportJob(count: number) {
   return job!.id
 }
 
+// site propriu = domeniu al firmei (sau un site gratuit de tip wix); Facebook, Booking și directoarele nu contează
+export const ownSite = (url: string) => !['social', 'directory'].includes(urlKind(url))
+
 // Verdict: merită contactată acum? (fără site + mobil + recenzii bune = prioritar)
 export function verdict(r: ImportResult, country: Country): Pick<ImportResult, 'verdict' | 'reason'> {
   if (r.status === 'skipped') return { verdict: 'weak', reason: r.note || 'exclusă' }
-  if (r.website) return { verdict: 'weak', reason: 'are deja site' }
+  if (r.website && ownSite(r.website)) return { verdict: 'weak', reason: 'are deja site' }
+  const onlyListing = r.website ? (urlKind(r.website) === 'social' ? 'doar Facebook / Instagram' : 'doar pe Booking / directoare') : ''
   const reasons: string[] = []
   const good = (r.rating ?? 0) >= 4.2 && (r.reviews ?? 0) >= 8
   if (good) reasons.push(`★ ${Number(r.rating).toFixed(1)} din ${r.reviews} recenzii`)
   if ((r.photos ?? 0) >= 5) reasons.push('poze bune pentru demo')
   else if (r.status !== 'not_found') reasons.push('puține poze (demo cu ilustrații)')
   if (r.status === 'not_found') return { verdict: 'ok', reason: 'nu e pe Google: o poți contacta direct' }
+  if (onlyListing) reasons.unshift(`fără site propriu (${onlyListing})`)
   return { verdict: good ? 'top' : 'ok', reason: reasons.join(' · ') || 'fără site' }
 }
 
