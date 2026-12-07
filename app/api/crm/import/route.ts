@@ -26,7 +26,7 @@ export const POST = route(async (req: Request) => {
   const results: ImportResult[] = []
   let i = offset
   for (; i < lines.length && Date.now() - started < 35_000; i++) {
-    try { results.push(await importOne(lines[i], { country, jobId, apiKey })) }
+    try { const r = await importOne(lines[i], { country, jobId, apiKey }); results.push({ ...r, ...verdict(r, country) }) }
     catch (e) { results.push({ line: lines[i].raw, status: 'skipped', note: e instanceof Error ? e.message.slice(0, 160) : 'eroare' }) }
   }
   // verificăm imediat site-urile firmelor noi (are / nu are site)
