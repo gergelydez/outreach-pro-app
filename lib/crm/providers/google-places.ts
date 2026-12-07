@@ -123,7 +123,7 @@ export async function placeDetails(b: DiscoveredBusiness, fetchImpl?: typeof fet
 const NEW_FIELD_MASK = [
   'places.id', 'places.displayName', 'places.formattedAddress', 'places.nationalPhoneNumber', 'places.internationalPhoneNumber',
   'places.websiteUri', 'places.rating', 'places.userRatingCount', 'places.googleMapsUri', 'places.businessStatus',
-  'places.primaryType', 'nextPageToken',
+  'places.primaryType', 'places.photos', 'nextPageToken',
 ].join(',')
 
 export const newSearchCost = () => Number(process.env.GOOGLE_PLACES_NEW_COST || '0.040')

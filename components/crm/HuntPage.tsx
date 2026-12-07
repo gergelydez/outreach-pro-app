@@ -33,7 +33,7 @@ const ago = (iso: string) => {
 }
 const catRo = (country: Country, key: string) => country === 'UK' ? (CATEGORY_RO[key] || key) : (categoriesFor(country).find(c => c.key === key)?.ro || key)
 interface ReplyHelp { translation_ro: string; intent: string; intent_explained_ro: string; objection_type: string; suggested_reply_en: string; suggested_reply_ro: string; next_step: string }
-type Show = 'pool' | 'waiting' | 'interested' | 'won' | 'followup' | 'todo' | 'all' | 'area'
+type Show = 'pool' | 'waiting' | 'interested' | 'won' | 'followup' | 'todo' | 'all' | 'area' | 'import'
 interface AreaRun { region: string; city: string; category: string; cursor: number; total: number; added: number }
 interface Stats { contacted: number; replied: number; interested: number; won: number; followups_due: number; contacted_today: number }
 const COUNTRY_TITLE: Record<Country, string> = { UK: 'UK 🇬🇧', HU: 'Ungaria 🇭🇺', RO: 'România 🇷🇴' }
@@ -66,6 +66,11 @@ export default function HuntPage({ country }: { country: Country }) {
   useEffect(() => { const t = setTimeout(() => setSearchQ(query.trim()), 300); return () => clearTimeout(t) }, [query])
   const searching = searchQ.length >= 2
   const [stats, setStats] = useState<Stats | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
+  const [importText, setImportText] = useState('')
+  const [importRunning, setImportRunning] = useState(false)
+  const [importProg, setImportProg] = useState<{ done: number; total: number } | null>(null)
+  const [importRes, setImportRes] = useState<{ line: string; status: string; name?: string; rating?: number | null; reviews?: number | null; photos?: number; website?: string | null; note?: string }[]>([])
   const regions = Array.from(new Set(cities.map(c => c.region)))
   const [region, setRegion] = useState(regions[0])
   const [areaCity, setAreaCity] = useState('')
@@ -101,8 +106,8 @@ export default function HuntPage({ country }: { country: Country }) {
       const saved = JSON.parse(localStorage.getItem(TPL_KEY(country)) || 'null')
       if (saved && OLD_TEXTS.test(`${saved.offer || ''} ${saved.offer_site || ''} ${saved.intro_nosite || ''}`)) { const me = saved.me; for (const k of Object.keys(saved)) delete saved[k]; if (me) saved.me = me; localStorage.setItem(TPL_KEY(country), JSON.stringify(saved)) }
       // România: textele noi (fără nume, cu oferta 700 lei în loc de 3.500); textele vechi salvate în browser se înlocuiesc o dată
-      if (country === 'RO' && saved && localStorage.getItem('ro_templates_v') !== '3') { for (const k of Object.keys(saved)) delete saved[k]; localStorage.setItem(TPL_KEY(country), '{}') }
-      if (country === 'RO') localStorage.setItem('ro_templates_v', '3')
+      if (country === 'RO' && saved && localStorage.getItem('ro_templates_v') !== '4') { for (const k of Object.keys(saved)) delete saved[k]; localStorage.setItem(TPL_KEY(country), '{}') }
+      if (country === 'RO') localStorage.setItem('ro_templates_v', '4')
       setTemplates({ ...TEMPLATES[country], ...(s.senderName && country !== 'RO' ? { me: s.senderName.split(' ')[0] } : {}), ...(saved || {}) })
     } catch { /* ignore */ }
   }, [country])
@@ -159,6 +164,23 @@ export default function HuntPage({ country }: { country: Country }) {
     setAreaRunning(false)
   }
 
+  // Import: lista lipită → fiecare firmă căutată pe Google și pusă în CRM
+  async function runImport() {
+    if (!importText.trim()) return
+    setImportRunning(true); setImportRes([]); setErr('')
+    let offset = 0, jobId: string | undefined
+    try {
+      for (;;) {
+        const r: { results: typeof importRes; offset: number; total: number; done: boolean; job_id: string } = await api('/api/crm/import', { json: { text: importText, country, offset, job_id: jobId, google_api_key: keys.google || undefined } })
+        jobId = r.job_id; offset = r.offset
+        setImportRes(x => [...x, ...r.results]); setImportProg({ done: r.offset, total: r.total })
+        if (r.done) break
+      }
+      setShow('import'); await load()
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    setImportRunning(false)
+  }
+
   const patchRow = (id: string, p: Partial<Lead>) => setRows(rs => rs && rs.map(r => (r.id === id ? { ...r, ...p } : r)))
 
   return (
@@ -206,6 +228,29 @@ export default function HuntPage({ country }: { country: Country }) {
         {err && <p className="text-sm text-rose-700">{err}{/Google Places key/i.test(err) && <> — <Link href="/settings" className="underline">pune cheia Google în Setări</Link></>}</p>}
       </section>}
 
+      <button className="mt-3 ml-0 sm:ml-4 text-sm text-slate-600 underline" onClick={() => setImportOpen(v => !v)}>{importOpen ? 'Ascunde importul' : '📋 Lipește o listă de firme (nume + telefon)'}</button>
+      {importOpen && <section className="mt-2 bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <p className="text-[13px] text-slate-600">Câte o firmă pe rând, cu numele exact și telefonul (ex. <i>MyClean Haica HDS, 0757 398 754</i>). Aplicația o caută pe Google, aduce ratingul, recenziile, pozele și adresa, verifică dacă are site și o pune în CRM. Maximum 100 deodată.</p>
+        <textarea value={importText} onChange={e => setImportText(e.target.value)} disabled={importRunning} rows={7} placeholder={'Pensiunea Bradul, 0744 123 456\nMyClean Haica HDS, 0757 398 754'} className="w-full rounded-lg border border-slate-300 bg-white p-3 text-[14px] text-slate-900 font-mono" />
+        <div className="flex flex-wrap gap-2 items-center">
+          <Button variant="primary" className="h-11" loading={importRunning} disabled={!importText.trim()} onClick={runImport}>🔎 Caută și adaugă în CRM</Button>
+          {importProg && <span className="text-[13px] text-slate-600">{importProg.done}/{importProg.total} firme</span>}
+          {!importRunning && importRes.length > 0 && <Button className="h-11" onClick={() => setShow('import')}>📋 Vezi firmele importate</Button>}
+        </div>
+        {importRes.length > 0 && <ul className="text-[13px] divide-y divide-slate-100 border border-slate-100 rounded-lg">
+          {importRes.map((r, i) => (
+            <li key={i} className="px-3 py-2 flex flex-wrap gap-x-2 gap-y-0.5 items-baseline">
+              <span>{r.status === 'added' ? '✅' : r.status === 'exists' ? '↩️' : r.status === 'not_found' ? '❓' : '⚠️'}</span>
+              <b className="text-slate-900">{r.name || r.line}</b>
+              {r.rating != null && <span className="text-slate-600">★ {Number(r.rating).toFixed(1)} ({r.reviews || 0})</span>}
+              {r.photos != null && r.status !== 'not_found' && <span className="text-slate-600">📷 {r.photos >= 10 ? '10+' : r.photos}</span>}
+              {r.status !== 'not_found' && r.status !== 'skipped' && <span className={r.website ? 'text-amber-700' : 'text-emerald-700'}>{r.website ? 'are site' : 'fără site'}</span>}
+              {r.note && <span className="text-slate-500">· {r.note}</span>}
+            </li>
+          ))}
+        </ul>}
+      </section>}
+
       <TemplateEditor value={templates} defaults={TEMPLATES[country]} onChange={saveTemplates} />
 
       {quick && <QuickMode country={country} templates={templates} waApp={waApp} onExit={() => { setQuick(false); load() }} />}
@@ -237,6 +282,7 @@ export default function HuntPage({ country }: { country: Country }) {
         {waApp === 'auto' && <span className="w-full text-[11px] text-slate-500">Pentru WhatsApp-ul din Secure Folder: deschide aplicația din browserul din Secure Folder — atunci butoanele deschid WhatsApp-ul de acolo.</span>}
       </div>
       {show === 'waiting' && stats && stats.followups_due > 0 && <p className="mb-2 text-[13px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">⏰ {stats.followups_due} firme așteaptă reamintirea azi — sunt primele în listă.</p>}
+      {show === 'import' && !searching && <div className="mb-2 text-sm text-slate-600">Firme importate din listă{rows ? ` · ${rows.length}` : ''} <button className="underline ml-1" onClick={() => setShow('pool')}>înapoi la lista zilei</button></div>}
       {show === 'area' && !searching && <div className="mb-2 text-sm text-slate-600">Firme fără site · {areaView.city || `tot județul ${areaView.region}`} · {areaView.category === 'all' ? 'toate meseriile' : catRo(country, areaView.category)}{rows ? ` · ${rows.length}` : ''} <button className="underline ml-1" onClick={() => setShow('pool')}>înapoi la lista zilei</button></div>}
       {(show === 'todo' || show === 'all') && <div className="mb-2 text-sm text-slate-600">Rezultatele căutării manuale · {catRo(country, category)} în {city} <button className="underline ml-1" onClick={() => setShow('pool')}>înapoi la lista zilei</button></div>}
 

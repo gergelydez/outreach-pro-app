@@ -1,0 +1,47 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { freshDb } from './helpers'
+import { one } from '@/lib/crm/db'
+import { parseLines, cityFromAddress, categoryFor, importOne, startImportJob } from '@/lib/crm/bulk-import'
+
+describe('import from a pasted list', () => {
+  it('reads name + phone in different formats', () => {
+    const l = parseLines('MyClean Haica HDS, 0757 398 754\n0744123456 - Pensiunea Bradul\n1. Cabanele Rus\t+40 722 889 733\n\nDoar Nume Firmă')
+    expect(l.map(x => [x.name, x.phone])).toEqual([
+      ['MyClean Haica HDS', '0757 398 754'],
+      ['Pensiunea Bradul', '0744123456'],
+      ['Cabanele Rus', '+40 722 889 733'],
+      ['Doar Nume Firmă', null],
+    ])
+  })
+  it('city and category from Google data', () => {
+    expect(cityFromAddress('Strada Corneliu Coposu 3, Oradea 410000, România')).toBe('Oradea')
+    expect(categoryFor('lodging', 'Pensiunea Bradul', 'RO')).toBe('pension')
+    expect(categoryFor(null, 'MyClean Haica HDS curățenie', 'RO')).toBe('cleaning')
+  })
+
+  describe('lookup on Google', () => {
+    beforeEach(async () => { await freshDb() })
+    const place = { id: 'pl_1', displayName: { text: 'MyClean Haica HDS' }, formattedAddress: 'Strada Corneliu Coposu 3, Oradea 410000, România', nationalPhoneNumber: '0757 398 754', internationalPhoneNumber: '+40 757 398 754', rating: 4.9, userRatingCount: 37, businessStatus: 'OPERATIONAL', primaryType: 'house_cleaning_service', photos: [{}, {}, {}] }
+    const fake = (places: unknown[]) => (async () => new Response(JSON.stringify({ places }))) as unknown as typeof fetch
+
+    it('finds the business by phone, saves it with rating, reviews and photos, and does not add it twice', async () => {
+      const jobId = await startImportJob(1)
+      const [line] = parseLines('MyClean Haica HDS, 0757 398 754')
+      const r = await importOne(line, { country: 'RO', jobId, apiKey: 'k', fetchImpl: fake([{ ...place, id: 'other', displayName: { text: 'Alt Clean' }, internationalPhoneNumber: '+40 700 000 000' }, place]) })
+      expect(r).toMatchObject({ status: 'added', name: 'MyClean Haica HDS', rating: 4.9, reviews: 37, photos: 3, website: null })
+      const b = await one<{ city: string; phone_e164: string; google_place_id: string; tags: string[]; category: string }>('SELECT city, phone_e164, google_place_id, tags, category FROM businesses WHERE id = $1', [r.id])
+      expect(b).toMatchObject({ city: 'Oradea', phone_e164: '+40757398754', google_place_id: 'pl_1', category: 'cleaning' })
+      expect(b!.tags).toContain('import')
+      const again = await importOne(line, { country: 'RO', jobId, apiKey: 'k', fetchImpl: fake([place]) })
+      expect(again.status).toBe('exists')
+    })
+
+    it('not on Google: still added with the name and phone', async () => {
+      const jobId = await startImportJob(1)
+      const r = await importOne(parseLines('Firmă Fără Profil, 0745 111 222')[0], { country: 'RO', jobId, apiKey: 'k', fetchImpl: fake([]) })
+      expect(r.status).toBe('not_found')
+      const b = await one<{ name: string; phone_e164: string }>('SELECT name, phone_e164 FROM businesses WHERE id = $1', [r.id])
+      expect(b).toEqual({ name: 'Firmă Fără Profil', phone_e164: '+40745111222' })
+    })
+  })
+})
