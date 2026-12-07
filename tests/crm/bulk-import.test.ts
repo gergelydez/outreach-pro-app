@@ -45,3 +45,24 @@ describe('import from a pasted list', () => {
     })
   })
 })
+
+describe('AI reading of any pasted list + verdict', () => {
+  it('Claude turns a messy Google Maps paste into businesses; falls back to lines without a key or on refusal', async () => {
+    const { aiParseList, verdict } = await import('@/lib/crm/bulk-import')
+    const seen: unknown[] = []
+    const fakeClaude = { messages: { create: async (p: unknown) => { seen.push(p); return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ businesses: [{ name: 'MyClean Haica HDS', phone: '0757 398 754', city: 'Oradea' }, { name: 'Pensiunea Bradul', phone: '', city: 'Sinaia' }] }) }] } } } } as never
+    const r = await aiParseList('MyClean Haica HDS\n4.9 (37) · Curățenie\nOradea · 0757 398 754\nWebsite Directions\nPensiunea Bradul ...', null, fakeClaude)
+    expect(r.ai).toBe(true)
+    expect(r.items).toEqual([
+      { name: 'MyClean Haica HDS', phone: '0757 398 754', city: 'Oradea', raw: 'MyClean Haica HDS, 0757 398 754' },
+      { name: 'Pensiunea Bradul', phone: null, city: 'Sinaia', raw: 'Pensiunea Bradul' },
+    ])
+    expect((seen[0] as { output_config: { format: { type: string } } }).output_config.format.type).toBe('json_schema')
+    const refused = { messages: { create: async () => ({ stop_reason: 'refusal', content: [] }) } } as never
+    expect((await aiParseList('Firma A, 0744 111 222', null, refused))).toMatchObject({ ai: false, items: [{ name: 'Firma A', phone: '0744 111 222' }] })
+    // verdict: fără site + recenzii bune = prioritar; cu site = de sărit
+    expect(verdict({ line: '', status: 'added', rating: 4.8, reviews: 40, photos: 12, website: null }, 'RO')).toEqual({ verdict: 'top', reason: '★ 4.8 din 40 recenzii · poze bune pentru demo' })
+    expect(verdict({ line: '', status: 'added', rating: 4.8, reviews: 40, photos: 2, website: 'https://x.ro' }, 'RO').verdict).toBe('weak')
+    expect(verdict({ line: '', status: 'added', rating: 3.9, reviews: 3, photos: 1, website: null }, 'RO')).toEqual({ verdict: 'ok', reason: 'puține poze (demo cu ilustrații)' })
+  })
+})

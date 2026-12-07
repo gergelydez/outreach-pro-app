@@ -5,10 +5,12 @@ import { findDuplicate, insertDiscovered, isSuppressed, ownDomain } from './busi
 import { normalizePhone, categoriesFor, COUNTRY_CFG, type Country } from './countries'
 import { enqueueJob } from './jobs'
 import { logUsage } from './activity'
+import Anthropic from '@anthropic-ai/sdk'
+import { aiConfig } from './ai'
 import { searchText, searchTextNew, placeDetails, ApiNotEnabled, textSearchCost, detailsCost, newSearchCost, type DiscoveredBusiness } from './providers/google-places'
 
-export interface ImportLine { name: string; phone: string | null; raw: string }
-export interface ImportResult { line: string; status: 'added' | 'exists' | 'not_found' | 'skipped'; id?: string; name?: string; rating?: number | null; reviews?: number | null; photos?: number; website?: string | null; note?: string }
+export interface ImportLine { name: string; phone: string | null; raw: string; city?: string | null }
+export interface ImportResult { line: string; status: 'added' | 'exists' | 'not_found' | 'skipped'; id?: string; name?: string; rating?: number | null; reviews?: number | null; photos?: number; website?: string | null; note?: string; verdict?: 'top' | 'ok' | 'weak'; reason?: string }
 
 const PHONE = /(\+?\s?4?0?[\s.-]?\(?0?\)?[237]\d{2}[\s.-]?\d{3}[\s.-]?\d{3,4}|\+?\d[\d\s.()-]{7,}\d)/
 
@@ -89,7 +91,8 @@ export async function importOne(line: ImportLine, opts: { country: Country; jobI
   }
   // 1) nume + telefon, 2) doar numele (în țara aleasă)
   let found: DiscoveredBusiness | null = null
-  for (const qy of [line.phone && line.name ? `${line.name} ${line.phone}` : null, line.name || null, line.phone || null].filter(Boolean) as string[]) {
+  const where = line.city ? ` ${line.city}` : ''
+  for (const qy of [line.phone && line.name ? `${line.name} ${line.phone}` : null, line.name ? `${line.name}${where}` : null, line.phone || null].filter(Boolean) as string[]) {
     found = pick(await search(qy, country, opts.apiKey, opts.fetchImpl), line)
     if (found) break
   }
@@ -119,4 +122,67 @@ export async function importOne(line: ImportLine, opts: { country: Country; jobI
 export async function startImportJob(count: number) {
   const job = await one<{ id: string }>(`INSERT INTO discovery_jobs (city, region, category, query, requested, filters) VALUES ('import', NULL, 'import', 'import listă', $1, '{}') RETURNING id`, [count])
   return job!.id
+}
+
+// Verdict: merită contactată acum? (fără site + mobil + recenzii bune = prioritar)
+export function verdict(r: ImportResult, country: Country): Pick<ImportResult, 'verdict' | 'reason'> {
+  if (r.status === 'skipped') return { verdict: 'weak', reason: r.note || 'exclusă' }
+  if (r.website) return { verdict: 'weak', reason: 'are deja site' }
+  const reasons: string[] = []
+  const good = (r.rating ?? 0) >= 4.2 && (r.reviews ?? 0) >= 8
+  if (good) reasons.push(`★ ${Number(r.rating).toFixed(1)} din ${r.reviews} recenzii`)
+  if ((r.photos ?? 0) >= 5) reasons.push('poze bune pentru demo')
+  else if (r.status !== 'not_found') reasons.push('puține poze (demo cu ilustrații)')
+  if (r.status === 'not_found') return { verdict: 'ok', reason: 'nu e pe Google: o poți contacta direct' }
+  return { verdict: good ? 'top' : 'ok', reason: reasons.join(' · ') || 'fără site' }
+}
+
+// Orice listă lipită (din Google Maps, Excel, WhatsApp, notițe) → firme cu nume, telefon, oraș, citite de Claude.
+// Fără cheie Claude (sau dacă nu reușește), cade pe citirea simplă rând cu rând.
+const LIST_SCHEMA = {
+  type: 'object',
+  properties: {
+    businesses: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { name: { type: 'string' }, phone: { type: 'string' }, city: { type: 'string' } },
+        required: ['name', 'phone', 'city'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['businesses'],
+  additionalProperties: false,
+}
+
+export async function aiParseList(text: string, apiKey?: string | null, client?: Pick<Anthropic, 'messages'>): Promise<{ items: ImportLine[]; ai: boolean }> {
+  const fallback = { items: parseLines(text, 100), ai: false }
+  const key = aiConfig().key || apiKey || ''
+  if (!client && !key) return fallback
+  const c = client || new Anthropic({ apiKey: key })
+  try {
+    const res = await c.messages.create({
+      model: aiConfig().model,
+      max_tokens: 16000,
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: LIST_SCHEMA } },
+      messages: [{
+        role: 'user',
+        content: `Mai jos e o listă de firme lipită de utilizator (poate fi copiată din Google Maps, Excel, WhatsApp sau notițe, în orice format, cu rânduri în plus precum ratinguri, program, „Website”, „Directions”).
+Extrage fiecare firmă o singură dată: numele exact (fără ratinguri, categorii sau adrese lipite de el), telefonul exact cum apare (sau "" dacă lipsește) și orașul/localitatea dacă reiese din text (sau ""). Nu inventa firme sau telefoane. Maximum 100 de firme.
+
+<lista>
+${text.slice(0, 30000)}
+</lista>`,
+      }],
+    })
+    if (res.stop_reason === 'refusal') return fallback
+    const block = res.content.find(b => b.type === 'text')
+    const data = JSON.parse(block && block.type === 'text' ? block.text : '{}') as { businesses?: { name: string; phone: string; city: string }[] }
+    const items = (data.businesses || []).filter(b => b.name?.trim()).slice(0, 100)
+      .map(b => ({ name: b.name.trim(), phone: b.phone?.trim() || null, city: b.city?.trim() || null, raw: [b.name, b.phone].filter(Boolean).join(', ') }))
+    return items.length ? { items, ai: true } : fallback
+  } catch {
+    return fallback
+  }
 }
