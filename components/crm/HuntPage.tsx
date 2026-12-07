@@ -70,7 +70,8 @@ export default function HuntPage({ country }: { country: Country }) {
   const [importText, setImportText] = useState('')
   const [importRunning, setImportRunning] = useState(false)
   const [importProg, setImportProg] = useState<{ done: number; total: number } | null>(null)
-  const [importRes, setImportRes] = useState<{ line: string; status: string; name?: string; rating?: number | null; reviews?: number | null; photos?: number; website?: string | null; note?: string }[]>([])
+  const [importRes, setImportRes] = useState<{ line: string; status: string; name?: string; rating?: number | null; reviews?: number | null; photos?: number; website?: string | null; note?: string; verdict?: 'top' | 'ok' | 'weak'; reason?: string }[]>([])
+  const [importInfo, setImportInfo] = useState('')
   const regions = Array.from(new Set(cities.map(c => c.region)))
   const [region, setRegion] = useState(regions[0])
   const [areaCity, setAreaCity] = useState('')
@@ -167,17 +168,24 @@ export default function HuntPage({ country }: { country: Country }) {
   // Import: lista lipită → fiecare firmă căutată pe Google și pusă în CRM
   async function runImport() {
     if (!importText.trim()) return
-    setImportRunning(true); setImportRes([]); setErr('')
+    setImportRunning(true); setImportRes([]); setErr(''); setImportInfo('Citesc lista…')
     let offset = 0, jobId: string | undefined
     try {
+      // 1) Claude citește lista (orice format) și scoate firmele: nume, telefon, oraș
+      const parsed: { items: { name: string; phone: string | null; city?: string | null; raw: string }[]; ai: boolean } = await api('/api/crm/import/parse', { json: { text: importText, anthropic_key: keys.anthropic || undefined } })
+      if (!parsed.items.length) throw new Error('Nu am găsit nicio firmă în text.')
+      setImportInfo(`Am găsit ${parsed.items.length} firme${parsed.ai ? ' (citite cu AI)' : ''}. Le caut pe Google…`)
+      setImportProg({ done: 0, total: parsed.items.length })
+      // 2) fiecare firmă: Google, site, poze, verdict → CRM
       for (;;) {
-        const r: { results: typeof importRes; offset: number; total: number; done: boolean; job_id: string } = await api('/api/crm/import', { json: { text: importText, country, offset, job_id: jobId, google_api_key: keys.google || undefined } })
+        const r: { results: typeof importRes; offset: number; total: number; done: boolean; job_id: string } = await api('/api/crm/import', { json: { items: parsed.items, country, offset, job_id: jobId, google_api_key: keys.google || undefined } })
         jobId = r.job_id; offset = r.offset
         setImportRes(x => [...x, ...r.results]); setImportProg({ done: r.offset, total: r.total })
         if (r.done) break
       }
+      setImportInfo('Gata. Mai jos sunt firmele, de la cele mai bune de contactat.')
       setShow('import'); await load()
-    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setImportInfo('') }
     setImportRunning(false)
   }
 
@@ -230,22 +238,25 @@ export default function HuntPage({ country }: { country: Country }) {
 
       <button className="mt-3 ml-0 sm:ml-4 text-sm text-slate-600 underline" onClick={() => setImportOpen(v => !v)}>{importOpen ? 'Ascunde importul' : '📋 Lipește o listă de firme (nume + telefon)'}</button>
       {importOpen && <section className="mt-2 bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-        <p className="text-[13px] text-slate-600">Câte o firmă pe rând, cu numele exact și telefonul (ex. <i>MyClean Haica HDS, 0757 398 754</i>). Aplicația o caută pe Google, aduce ratingul, recenziile, pozele și adresa, verifică dacă are site și o pune în CRM. Maximum 100 deodată.</p>
+        <p className="text-[13px] text-slate-600">Lipește lista întreagă, în orice format: copiată din Google Maps, Excel, WhatsApp sau notițe. AI-ul găsește firmele (nume, telefon, oraș), apoi aplicația le caută pe Google, aduce ratingul, recenziile și pozele, verifică dacă au site, le pune în CRM și îți spune care merită contactate întâi. Maximum 100 deodată.</p>
         <textarea value={importText} onChange={e => setImportText(e.target.value)} disabled={importRunning} rows={7} placeholder={'Pensiunea Bradul, 0744 123 456\nMyClean Haica HDS, 0757 398 754'} className="w-full rounded-lg border border-slate-300 bg-white p-3 text-[14px] text-slate-900 font-mono" />
         <div className="flex flex-wrap gap-2 items-center">
-          <Button variant="primary" className="h-11" loading={importRunning} disabled={!importText.trim()} onClick={runImport}>🔎 Caută și adaugă în CRM</Button>
+          <Button variant="primary" className="h-11" loading={importRunning} disabled={!importText.trim()} onClick={runImport}>🔎 Analizează și adaugă în CRM</Button>
           {importProg && <span className="text-[13px] text-slate-600">{importProg.done}/{importProg.total} firme</span>}
           {!importRunning && importRes.length > 0 && <Button className="h-11" onClick={() => setShow('import')}>📋 Vezi firmele importate</Button>}
         </div>
+        {importInfo && <p className="text-[13px] text-teal-800">{importInfo}</p>}
+        {importRes.length > 0 && <p className="text-[13px] text-slate-700"><b>🔥 {importRes.filter(r => r.verdict === 'top').length} prioritare</b> · 👍 {importRes.filter(r => r.verdict === 'ok').length} bune · ⏭ {importRes.filter(r => r.verdict === 'weak').length} de sărit</p>}
         {importRes.length > 0 && <ul className="text-[13px] divide-y divide-slate-100 border border-slate-100 rounded-lg">
-          {importRes.map((r, i) => (
-            <li key={i} className="px-3 py-2 flex flex-wrap gap-x-2 gap-y-0.5 items-baseline">
-              <span>{r.status === 'added' ? '✅' : r.status === 'exists' ? '↩️' : r.status === 'not_found' ? '❓' : '⚠️'}</span>
+          {[...importRes].sort((a, b) => ({ top: 0, ok: 1, weak: 2 }[a.verdict || 'ok'] - { top: 0, ok: 1, weak: 2 }[b.verdict || 'ok'])).map((r, i) => (
+            <li key={i} className={cx('px-3 py-2 flex flex-wrap gap-x-2 gap-y-0.5 items-baseline', r.verdict === 'weak' && 'opacity-60')}>
+              <span>{r.verdict === 'top' ? '🔥' : r.verdict === 'weak' ? '⏭' : r.status === 'exists' ? '↩️' : '👍'}</span>
               <b className="text-slate-900">{r.name || r.line}</b>
               {r.rating != null && <span className="text-slate-600">★ {Number(r.rating).toFixed(1)} ({r.reviews || 0})</span>}
               {r.photos != null && r.status !== 'not_found' && <span className="text-slate-600">📷 {r.photos >= 10 ? '10+' : r.photos}</span>}
               {r.status !== 'not_found' && r.status !== 'skipped' && <span className={r.website ? 'text-amber-700' : 'text-emerald-700'}>{r.website ? 'are site' : 'fără site'}</span>}
-              {r.note && <span className="text-slate-500">· {r.note}</span>}
+              {r.reason && <span className="text-slate-700">· {r.reason}</span>}
+              {r.note && r.status !== 'added' && <span className="text-slate-500">· {r.note}</span>}
             </li>
           ))}
         </ul>}
