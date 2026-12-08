@@ -53,6 +53,30 @@ const RO: UkTemplates = {
   followup: "Revin pe scurt 🙂 Ați apucat să vă gândiți? Luna aceasta fac site-urile sub prețul pieței, de la 700 de lei, iar macheta v-o pregătesc gratuit, fără nicio obligație.",
 }
 
+// Variantele primului mesaj (România): utilizatorul alege una în aplicație
+export const RO_INTROS: { id: string; label: string; text: string }[] = [
+  {
+    id: 'scurt', label: 'Scurt: site-ul e deja pregătit',
+    text: "Bună ziua! Sunt Grig!\n\nV-am găsit pe Google și am observat că aveți recenzii bune și o activitate frumoasă, dar încă nu aveți un website. Așa că v-am pregătit un website, total gratuit, care se poate personaliza.\n\nDacă vă interesează, vi-l pot arăta gratuit. Iar dacă vă place și doriți să-l activez, prețurile încep de la 700 de lei, doar luna aceasta.",
+  },
+  {
+    id: 'macheta', label: 'Complet: ofer o machetă gratuită',
+    text: "Bună ziua! Sunt Grig!\n\nV-am găsit pe Google și am observat că aveți recenzii bune și o activitate frumoasă.\n\nAm observat că nu aveți încă un website propriu și m-am gândit că v-ar putea ajuta să vă prezentați mai bine serviciile și să atrageți clienți noi.\n\nMă ocup de realizarea site-urilor web și aș dori să vă ofer gratuit o primă machetă de website, personalizată pentru afacerea dumneavoastră, fără nicio obligație. Luna aceasta fac site-urile sub prețul pieței, de la 700 de lei.\n\nDacă vă place cum arată, putem discuta mai departe.\n\nV-ar interesa să vă pregătesc una?",
+  },
+  {
+    id: 'intrebare', label: 'Întrebare: unde vă găsesc clienții?',
+    text: "Bună ziua! Sunt Grig!\n\nO întrebare scurtă: când cineva vă caută pe Google, unde poate vedea mai multe despre {name}, cu poze și un buton să vă scrie direct?\n\nAm observat că încă nu aveți un website, așa că v-aș pregăti gratuit o machetă, fără nicio obligație. Luna aceasta fac site-urile sub prețul pieței, de la 700 de lei.\n\nV-ar interesa să v-o arăt?",
+  },
+  {
+    id: 'recenzii', label: 'Felicitare pentru recenzii',
+    text: "Bună ziua! Sunt Grig!\n\n[[Am văzut {name} pe Google: {rating}★ din {reviews_ro}, felicitări!||Am văzut {name} pe Google și se vede că lucrați bine, felicitări!]] Păcat că oamenii care vă caută nu au unde să vă vadă lucrările și să vă scrie direct, pentru că încă nu aveți un website.\n\nVă pot pregăti gratuit o machetă de site, fără nicio obligație. Luna aceasta fac site-urile de la 700 de lei.\n\nV-ar interesa?",
+  },
+  {
+    id: 'cazare', label: 'Pentru pensiuni și cabane (Booking)',
+    text: "Bună ziua! Sunt Grig!\n\nAm văzut {name} pe Google, locul arată foarte frumos! Am observat că nu aveți un site propriu, așa că rezervările vin doar prin telefon sau prin platforme ca Booking, unde se pierde un comision la fiecare rezervare.\n\nV-aș pregăti gratuit o machetă de site unde oaspeții vă pot vedea camerele și vă pot scrie direct, fără comision. Luna aceasta fac site-urile de la 700 de lei.\n\nVreți să v-o arăt?",
+  },
+]
+
 // Variante de formulare (același sens și același preț), alternate între firme ca mesajele să nu fie identice.
 // Se folosesc doar cât timp textul din șablon e cel implicit (dacă îl modifici în aplicație, rămâne textul tău).
 const VARIANTS: Partial<Record<Country, Partial<Record<'intro_nosite' | 'offer', string[]>>>> = {

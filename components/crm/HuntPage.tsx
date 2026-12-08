@@ -8,7 +8,7 @@ import { api, ApiError } from '@/lib/crm/client'
 import { Button, Select, Badge, cx } from '@/components/crm/ui'
 import { categoriesFor, citiesFor, waDigits, type Country } from '@/lib/crm/countries'
 import { STATUS_RO, findingRo, CATEGORY_RO, MANUAL_PROBLEMS } from '@/lib/crm/ro'
-import { TEMPLATES, DEMO_STATUSES, buildMessages, variantIndex, type UkTemplates } from '@/lib/crm/uk-templates'
+import { TEMPLATES, DEMO_STATUSES, RO_INTROS, buildMessages, variantIndex, type UkTemplates } from '@/lib/crm/uk-templates'
 import { getSettings as getAppSettings } from '@/lib/storage'
 import { DIRECTIONS, directionById } from '@/lib/crm/design-directions'
 
@@ -265,6 +265,20 @@ export default function HuntPage({ country }: { country: Country }) {
           ))}
         </ul>}
       </section>}
+
+      {country === 'RO' && (
+        <div className="mt-4 bg-white border border-slate-200 rounded-xl p-3">
+          <div className="text-[13px] font-medium text-slate-800 mb-2">✉️ Primul mesaj: alege varianta</div>
+          <div className="flex flex-wrap gap-1.5">
+            {RO_INTROS.map(v => (
+              <button key={v.id} onClick={() => saveTemplates({ ...templates, intro_nosite: v.text, intro_social: v.text })}
+                className={cx('px-3 py-1.5 rounded-full border text-[13px]', templates.intro_nosite === v.text ? 'bg-teal-700 border-teal-700 text-white' : 'bg-white border-slate-300 text-slate-700')}>{v.label}</button>
+            ))}
+          </div>
+          <p className="mt-2 text-[12.5px] text-slate-600 whitespace-pre-line bg-slate-50 rounded-lg p-2.5">{(RO_INTROS.find(v => v.text === templates.intro_nosite)?.text || templates.intro_nosite).replace(/\[\[([\s\S]*?)\|\|([\s\S]*?)\]\]/g, '$1').replace('{name}', 'Pensiunea Exemplu').replace('{rating}', '4.8').replace('{reviews_ro}', '32 de recenzii')}</p>
+          <p className="mt-1 text-[11px] text-slate-500">Numele firmei și recenziile se completează singure la fiecare firmă. Poți modifica textul și mai jos, la „✏️ Mesajele tale”.</p>
+        </div>
+      )}
 
       <TemplateEditor value={templates} defaults={TEMPLATES[country]} onChange={saveTemplates} />
 

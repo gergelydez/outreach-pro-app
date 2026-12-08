@@ -103,3 +103,21 @@ describe('Romanian messages: one approved wording, no name', () => {
     expect(buildMessages(own, { ...base, variant: 2 }).first).toBe('Textul meu pentru Casa Roxana')
   })
 })
+
+describe('first message: 5 variants to choose from', () => {
+  it('each variant is a complete Romanian message signed Grig, with the 700 lei offer and the business details filled in', async () => {
+    const { RO_INTROS, buildMessages, TEMPLATES } = await import('@/lib/crm/uk-templates')
+    expect(RO_INTROS).toHaveLength(5)
+    expect(RO_INTROS[0].text).toMatch(/^Bună ziua! Sunt Grig!\n\nV-am găsit pe Google și am observat că aveți recenzii bune și o activitate frumoasă, dar încă nu aveți un website\./)
+    expect(RO_INTROS.find(v => v.id === 'macheta')!.text).toBe(TEMPLATES.RO.intro_nosite)
+    for (const v of RO_INTROS) {
+      const t = { ...TEMPLATES.RO, intro_nosite: v.text }
+      const m = buildMessages(t, { name: 'Pensiunea Ana', trades: 'pensiune', website_status: 'NO_WEBSITE', findingCodes: [], country: 'RO', rating: 4.8, reviews: 32 })
+      expect(m.first).toMatch(/^Bună ziua! Sunt Grig!/)
+      expect(m.first).toMatch(/700 de lei/)
+      expect(m.first).not.toMatch(/\{|\[\[/)
+    }
+    const rec = buildMessages({ ...TEMPLATES.RO, intro_nosite: RO_INTROS.find(v => v.id === 'recenzii')!.text }, { name: 'Pensiunea Ana', trades: 'pensiune', website_status: 'NO_WEBSITE', findingCodes: [], country: 'RO', rating: 4.8, reviews: 32 })
+    expect(rec.first).toContain('4.8★ din 32 de recenzii, felicitări!')
+  })
+})
