@@ -28,6 +28,7 @@ describe('România', () => {
     expect(m.first).toMatch(/^Bună ziua! Sunt Grig!\n\nV-am găsit pe Google/)
     expect(m.first).toMatch(/o primă machetă de website, personalizată pentru afacerea dumneavoastră, fără nicio obligație/)
     expect(m.first).toMatch(/V-ar interesa să vă pregătesc una\?$/)
+    expect(m.first).toMatch(/fără nicio obligație\. Luna aceasta fac site-urile sub prețul pieței, de la 700 de lei\.\n\nDacă vă place/)
     expect(m.second).toBe('')
     expect(m.price).toMatch(/factură pe firmă/)
     expect(m.first + m.second).not.toMatch(/\bHi\b|\bHello\b/)

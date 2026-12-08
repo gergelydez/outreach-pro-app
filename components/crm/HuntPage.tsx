@@ -107,8 +107,8 @@ export default function HuntPage({ country }: { country: Country }) {
       const saved = JSON.parse(localStorage.getItem(TPL_KEY(country)) || 'null')
       if (saved && OLD_TEXTS.test(`${saved.offer || ''} ${saved.offer_site || ''} ${saved.intro_nosite || ''}`)) { const me = saved.me; for (const k of Object.keys(saved)) delete saved[k]; if (me) saved.me = me; localStorage.setItem(TPL_KEY(country), JSON.stringify(saved)) }
       // România: textele noi (fără nume, cu oferta 700 lei în loc de 3.500); textele vechi salvate în browser se înlocuiesc o dată
-      if (country === 'RO' && saved && localStorage.getItem('ro_templates_v') !== '4') { for (const k of Object.keys(saved)) delete saved[k]; localStorage.setItem(TPL_KEY(country), '{}') }
-      if (country === 'RO') localStorage.setItem('ro_templates_v', '4')
+      if (country === 'RO' && saved && localStorage.getItem('ro_templates_v') !== '5') { for (const k of Object.keys(saved)) delete saved[k]; localStorage.setItem(TPL_KEY(country), '{}') }
+      if (country === 'RO') localStorage.setItem('ro_templates_v', '5')
       setTemplates({ ...TEMPLATES[country], ...(s.senderName && country !== 'RO' ? { me: s.senderName.split(' ')[0] } : {}), ...(saved || {}) })
     } catch { /* ignore */ }
   }, [country])
